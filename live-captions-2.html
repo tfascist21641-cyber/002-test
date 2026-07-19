@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0A0C10">
+<title>即時字幕台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0A0C10;
+    --panel:#12161C;
+    --panel-2:#1A1F27;
+    --line:#262D37;
+    --text:#E8EDF2;
+    --muted:#7C8794;
+    --accent:#3EE0B8;
+    --accent-dim:#1e5347;
+    --rec:#FF5252;
+    --ui:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    --mono:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --cjk:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--text);font-family:var(--ui);
+    overflow:hidden;position:fixed;inset:0;
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+  /* ---------- SETUP SCREEN ---------- */
+  #setup{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    padding:calc(env(safe-area-inset-top) + 28px) 22px calc(env(safe-area-inset-bottom) + 22px);
+    overflow-y:auto;
+  }
+  .brand{display:flex;align-items:center;gap:11px;margin-bottom:38px}
+  .brand-mark{
+    width:34px;height:34px;border-radius:9px;position:relative;flex:none;
+    background:linear-gradient(150deg,var(--accent),#2bb896);
+    box-shadow:0 0 22px -6px var(--accent);
+  }
+  .brand-mark::before,.brand-mark::after{
+    content:"";position:absolute;left:8px;height:2.5px;border-radius:2px;background:#06231d;
+  }
+  .brand-mark::before{top:12px;width:18px}
+  .brand-mark::after{top:19px;width:11px}
+  .brand-name{font-weight:600;font-size:15px;letter-spacing:.3px}
+  .brand-name span{color:var(--muted);font-family:var(--mono);font-size:12px}
+
+  .hero{margin-bottom:34px}
+  .hero .tc{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:1px;margin-bottom:14px}
+  .hero h1{font-size:33px;line-height:1.08;font-weight:600;letter-spacing:-.5px;font-family:var(--cjk)}
+  .hero h1 em{font-style:normal;color:var(--accent)}
+  .hero p{margin-top:14px;color:var(--muted);font-size:14px;line-height:1.6;font-family:var(--cjk);max-width:34ch}
+
+  .field-label{
+    font-family:var(--mono);font-size:11px;letter-spacing:1.5px;color:var(--muted);
+    text-transform:uppercase;margin-bottom:11px;display:block;
+  }
+  .lang-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:32px}
+  .lang-chip{
+    padding:9px 15px;border:1px solid var(--line);border-radius:999px;
+    font-size:13px;color:var(--muted);transition:.18s;font-family:var(--cjk);
+    background:var(--panel);
+  }
+  .lang-chip[aria-pressed="true"]{
+    color:var(--bg);background:var(--accent);border-color:var(--accent);font-weight:600;
+  }
+
+  .mode-label{margin-bottom:13px}
+  .modes{display:flex;flex-direction:column;gap:12px}
+  .mode-btn{
+    display:flex;align-items:center;gap:16px;text-align:left;
+    padding:18px;border:1px solid var(--line);border-radius:16px;
+    background:var(--panel);transition:.18s;width:100%;
+  }
+  .mode-btn:active{transform:scale(.985)}
+  .mode-btn:hover{border-color:var(--accent-dim);background:var(--panel-2)}
+  .mode-btn:disabled{opacity:.4;pointer-events:none}
+  .mode-ico{
+    width:46px;height:46px;border-radius:12px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+    background:var(--panel-2);border:1px solid var(--line);
+  }
+  .mode-ico svg{width:23px;height:23px;stroke:var(--accent);fill:none;stroke-width:1.7}
+  .mode-txt b{display:block;font-size:15.5px;font-weight:600;font-family:var(--cjk)}
+  .mode-txt small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px;font-family:var(--cjk)}
+  .mode-arrow{margin-left:auto;color:var(--muted);font-family:var(--mono);font-size:18px}
+
+  .notice{
+    margin-top:26px;padding:14px 16px;border-radius:12px;font-size:12.5px;line-height:1.6;
+    background:var(--panel);border:1px solid var(--line);color:var(--muted);font-family:var(--cjk);
+  }
+  .notice b{color:var(--text);font-weight:600}
+  .notice.warn{border-color:#5a3a1a;background:#1c150c;color:#e8c9a0}
+
+  /* ---------- STAGE SCREEN ---------- */
+  #stage{position:absolute;inset:0;display:none;flex-direction:column;background:#000}
+  #stage.on{display:flex}
+
+  .video-wrap{position:relative;flex:1 1 auto;min-height:0;background:#000;overflow:hidden}
+  #video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
+  #video.mirror{transform:scaleX(-1)}
+
+  /* top HUD */
+  .hud{
+    position:absolute;top:0;left:0;right:0;z-index:5;
+    padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;
+    display:flex;align-items:center;gap:12px;
+    background:linear-gradient(#000c,transparent);
+  }
+  .rec-pill{
+    display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;
+    background:#000000a6;backdrop-filter:blur(8px);border:1px solid #ffffff1a;
+  }
+  .rec-dot{width:9px;height:9px;border-radius:50%;background:var(--rec);animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .rec-time{font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:.5px}
+  .hud-right{margin-left:auto;display:flex;gap:8px}
+  .icon-btn{
+    width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;
+    background:#000000a6;backdrop-filter:blur(8px);border:1px solid #ffffff1a;
+  }
+  .icon-btn svg{width:19px;height:19px;stroke:#fff;fill:none;stroke-width:1.8}
+  .icon-btn:active{background:#ffffff22}
+
+  /* mic meter */
+  .meter{
+    position:absolute;left:16px;bottom:calc(env(safe-area-inset-bottom) + 118px);z-index:5;
+    display:flex;align-items:center;gap:9px;padding:7px 12px;border-radius:999px;
+    background:#000000a6;backdrop-filter:blur(8px);border:1px solid #ffffff1a;
+  }
+  .meter svg{width:15px;height:15px;stroke:var(--accent);fill:none;stroke-width:1.8}
+  .meter-bars{display:flex;align-items:flex-end;gap:2.5px;height:16px}
+  .meter-bars i{width:3px;background:#4a5560;border-radius:2px;height:4px;transition:height .07s,background .07s}
+
+  /* live caption overlay */
+  .caption-layer{
+    position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:4;
+    padding:0 20px;display:flex;justify-content:center;pointer-events:none;
+  }
+  .caption-box{
+    max-width:100%;text-align:center;font-family:var(--cjk);font-weight:600;
+    font-size:clamp(20px,5.2vw,30px);line-height:1.32;letter-spacing:.3px;
+    color:#fff;text-shadow:0 2px 14px #000,0 0 3px #000;
+  }
+  .caption-box .interim{color:#ffffffbb;font-weight:500}
+  .caption-box:empty{display:none}
+
+  /* bottom control bar */
+  .controls{
+    position:relative;z-index:6;flex:none;
+    padding:16px 18px calc(env(safe-area-inset-bottom) + 16px);
+    background:linear-gradient(transparent,#000 24%);
+    display:flex;align-items:center;justify-content:center;gap:22px;
+  }
+  .stop-btn{
+    width:66px;height:66px;border-radius:50%;flex:none;
+    border:3px solid #ffffff33;background:#000;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .stop-btn:active{transform:scale(.94)}
+  .stop-btn i{width:23px;height:23px;border-radius:5px;background:var(--rec)}
+  .ctrl-side{
+    display:flex;flex-direction:column;align-items:center;gap:5px;
+    color:var(--muted);font-size:11px;font-family:var(--mono);width:56px;
+  }
+  .ctrl-side .icon-btn{background:var(--panel-2);border-color:var(--line)}
+  .ctrl-side.hidden{visibility:hidden}
+
+  /* ---------- REVIEW / RESULT SHEET ---------- */
+  #review{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg);z-index:20}
+  #review.on{display:flex}
+  .rev-head{
+    padding:calc(env(safe-area-inset-top) + 20px) 20px 16px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:14px;
+  }
+  .rev-head .tc{font-family:var(--mono);font-size:11px;color:var(--accent);letter-spacing:1.5px}
+  .rev-head h2{font-size:20px;font-weight:600;font-family:var(--cjk);margin-top:2px}
+  .rev-stat{margin-left:auto;text-align:right}
+  .rev-stat b{font-family:var(--mono);font-size:19px;display:block}
+  .rev-stat small{color:var(--muted);font-size:11px;font-family:var(--mono)}
+
+  .cue-list{flex:1;overflow-y:auto;padding:8px 16px 16px}
+  .cue{
+    display:flex;gap:14px;padding:14px 6px;border-bottom:1px solid #1a1f27;
+  }
+  .cue-tc{
+    font-family:var(--mono);font-size:11.5px;color:var(--accent);flex:none;width:78px;
+    padding-top:2px;line-height:1.5;
+  }
+  .cue-tc .arrow{color:var(--muted)}
+  .cue-body{font-family:var(--cjk);font-size:15px;line-height:1.55;flex:1}
+  .cue-body[contenteditable]:focus{outline:none;background:var(--panel);border-radius:6px;padding:2px 6px;margin:-2px -6px}
+  .cue-empty{padding:60px 20px;text-align:center;color:var(--muted);font-family:var(--cjk);font-size:14px;line-height:1.6}
+
+  .exports{
+    flex:none;padding:16px 16px calc(env(safe-area-inset-bottom) + 18px);
+    border-top:1px solid var(--line);background:var(--panel);
+    display:grid;grid-template-columns:1fr 1fr;gap:10px;
+  }
+  .exp-btn{
+    padding:15px;border-radius:13px;background:var(--panel-2);border:1px solid var(--line);
+    display:flex;flex-direction:column;align-items:center;gap:5px;transition:.15s;
+  }
+  .exp-btn:active{transform:scale(.97)}
+  .exp-btn svg{width:20px;height:20px;stroke:var(--accent);fill:none;stroke-width:1.7}
+  .exp-btn b{font-size:13.5px;font-weight:600}
+  .exp-btn small{font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .exp-btn.primary{background:var(--accent);border-color:var(--accent)}
+  .exp-btn.primary svg{stroke:var(--bg)}
+  .exp-btn.primary b,.exp-btn.primary small{color:var(--bg)}
+  .exp-btn.wide{grid-column:1 / -1;flex-direction:row;justify-content:center;gap:9px}
+  .exp-btn.ghost{background:transparent}
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%) translateY(20px);
+    background:var(--text);color:var(--bg);padding:11px 20px;border-radius:999px;
+    font-size:13px;font-weight:600;font-family:var(--cjk);z-index:100;opacity:0;
+    transition:.25s;pointer-events:none;white-space:nowrap;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- ============ SETUP ============ -->
+<section id="setup">
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div class="brand-name">即時字幕台 <span>/ live caption</span></div>
+  </div>
+
+  <div class="hero">
+    <div class="tc mono">00:00:00,000</div>
+    <h1>開口<em>就有字幕</em>。<br>錄完就有字幕檔。</h1>
+    <p>麥克風一偵測到說話，就即時把語音變成畫面上的字幕，並自動標記時間點，結束後直接匯出 SRT / VTT 字幕檔。</p>
+  </div>
+
+  <label class="field-label">辨識語言</label>
+  <div class="lang-row" id="langRow">
+    <button class="lang-chip" data-lang="zh-TW" aria-pressed="true">繁體中文</button>
+    <button class="lang-chip" data-lang="zh-CN" aria-pressed="false">简体中文</button>
+    <button class="lang-chip" data-lang="en-US" aria-pressed="false">English</button>
+    <button class="lang-chip" data-lang="ja-JP" aria-pressed="false">日本語</button>
+    <button class="lang-chip" data-lang="ko-KR" aria-pressed="false">한국어</button>
+    <button class="lang-chip" data-lang="ru-RU" aria-pressed="false">Русский</button>
+  </div>
+
+  <label class="field-label mode-label">選擇來源，並授權權限</label>
+  <div class="modes">
+    <button class="mode-btn" data-mode="camera">
+      <span class="mode-ico">
+        <svg viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h3l1.5-2h7L17 5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.6"/></svg>
+      </span>
+      <span class="mode-txt"><b>攝影機 ＋ 麥克風</b><small>拍自己或前方畫面，字幕疊在影像上</small></span>
+      <span class="mode-arrow mono">→</span>
+    </button>
+    <button class="mode-btn" data-mode="screen" id="screenBtn">
+      <span class="mode-ico">
+        <svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+      </span>
+      <span class="mode-txt"><b>螢幕錄製 ＋ 麥克風</b><small>錄整個螢幕畫面，同時收你的旁白</small></span>
+      <span class="mode-arrow mono">→</span>
+    </button>
+  </div>
+
+  <div class="notice" id="setupNote">
+    <b>第一次會跳出權限視窗</b>，請按「允許」。字幕辨識需要連上網路，全程在你的裝置與瀏覽器內進行。
+  </div>
+</section>
+
+<!-- ============ STAGE ============ -->
+<section id="stage">
+  <div class="video-wrap">
+    <video id="video" autoplay playsinline muted></video>
+
+    <div class="hud">
+      <div class="rec-pill">
+        <span class="rec-dot"></span>
+        <span class="rec-time mono" id="recTime">00:00</span>
+      </div>
+      <div class="hud-right">
+        <button class="icon-btn" id="flipBtn" title="切換鏡頭" style="display:none">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="meter">
+      <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span class="meter-bars" id="meterBars"></span>
+    </div>
+
+    <div class="caption-layer">
+      <div class="caption-box" id="captionBox"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-side hidden"></div>
+    <button class="stop-btn" id="stopBtn" title="停止"><i></i></button>
+    <div class="ctrl-side">
+      <span class="mono" id="cueCount">0</span>
+      <span>字幕</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REVIEW ============ -->
+<section id="review">
+  <div class="rev-head">
+    <div>
+      <div class="tc mono">SESSION COMPLETE</div>
+      <h2>你的字幕</h2>
+    </div>
+    <div class="rev-stat">
+      <b class="mono" id="revDuration">00:00</b>
+      <small id="revCueNum">0 條字幕</small>
+    </div>
+  </div>
+
+  <div class="cue-list" id="cueList"></div>
+
+  <div class="exports">
+    <button class="exp-btn primary" data-exp="srt">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      <b>下載 SRT</b><small>.srt</small>
+    </button>
+    <button class="exp-btn" data-exp="vtt">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      <b>下載 VTT</b><small>.vtt</small>
+    </button>
+    <button class="exp-btn wide" data-exp="video">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+      <b>下載錄影檔</b><small id="vidSize">.webm</small>
+    </button>
+    <button class="exp-btn wide ghost" data-exp="txt">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <b>下載純文字逐字稿</b>
+    </button>
+    <button class="exp-btn wide ghost" data-exp="restart">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+      <b>重新開始一段</b>
+    </button>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- element refs ----------
+  const $ = s => document.querySelector(s);
+  const setup=$("#setup"), stage=$("#stage"), review=$("#review");
+  const video=$("#video"), captionBox=$("#captionBox");
+  const recTime=$("#recTime"), cueCount=$("#cueCount"), meterBars=$("#meterBars");
+  const flipBtn=$("#flipBtn"), stopBtn=$("#stopBtn");
+  const cueList=$("#cueList"), revDuration=$("#revDuration"), revCueNum=$("#revCueNum");
+  const vidSize=$("#vidSize"), toastEl=$("#toast"), setupNote=$("#setupNote");
+
+  // ---------- state ----------
+  let lang="zh-TW";
+  let mode=null;                 // "camera" | "screen"
+  let stream=null;               // preview/record stream
+  let micTracks=[];              // mic audio tracks (for cleanup)
+  let recognition=null, recogAlive=false, wantRecog=false;
+  let recorder=null, chunks=[], recordedBlob=null;
+  let cues=[];                   // {start, end, text}
+  let utterStart=null;           // ms offset of current utterance
+  let t0=0, timerId=null, elapsedMs=0;
+  let audioCtx=null, analyser=null, meterId=null, facing="user";
+
+  const meterEls=[];
+  for(let i=0;i<5;i++){const b=document.createElement("i");meterBars.appendChild(b);meterEls.push(b);}
+
+  // ---------- helpers ----------
+  function toast(msg){
+    toastEl.textContent=msg;toastEl.classList.add("show");
+    clearTimeout(toastEl._t);toastEl._t=setTimeout(()=>toastEl.classList.remove("show"),2200);
+  }
+  function pad(n,l=2){return String(n).padStart(l,"0");}
+  function fmtClock(ms){const s=Math.floor(ms/1000);return pad(Math.floor(s/60))+":"+pad(s%60);}
+  function fmtStamp(ms,sep){
+    ms=Math.max(0,ms);
+    const h=Math.floor(ms/3600000), m=Math.floor(ms%3600000/60000),
+          s=Math.floor(ms%60000/1000), mmm=Math.floor(ms%1000);
+    return pad(h)+":"+pad(m)+":"+pad(s)+sep+pad(mmm,3);
+  }
+
+  // ---------- language selection ----------
+  $("#langRow").addEventListener("click",e=>{
+    const b=e.target.closest(".lang-chip");if(!b)return;
+    lang=b.dataset.lang;
+    document.querySelectorAll(".lang-chip").forEach(c=>c.setAttribute("aria-pressed",c===b));
+  });
+
+  // ---------- capability checks ----------
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!window.isSecureContext){
+    setupNote.className="notice warn";
+    setupNote.innerHTML="<b>目前的開啟方式無法取得麥克風。</b>請確認網址是 https 開頭（或用支援的瀏覽器直接開啟本檔案）。iPhone 上建議用 Safari 開啟。";
+  }
+  if(typeof navigator.mediaDevices==="undefined"||!navigator.mediaDevices.getDisplayMedia){
+    $("#screenBtn").disabled=true;
+    $("#screenBtn .mode-txt small").textContent="這個瀏覽器不支援螢幕錄製（手機多半不支援，請改用攝影機）";
+  }
+
+  // ---------- start session ----------
+  document.querySelector(".modes").addEventListener("click",e=>{
+    const b=e.target.closest(".mode-btn");if(!b||b.disabled)return;
+    startSession(b.dataset.mode);
+  });
+
+  async function startSession(m){
+    mode=m;
+    try{
+      if(m==="camera"){
+        stream=await navigator.mediaDevices.getUserMedia({
+          video:{facingMode:facing},
+          audio:{echoCancellation:true,noiseSuppression:true}
+        });
+        micTracks=stream.getAudioTracks();
+        video.classList.toggle("mirror",facing==="user");
+        flipBtn.style.display="";
+      }else{
+        const disp=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+        let mic=null;
+        try{
+          mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+        }catch(err){ toast("未取得麥克風，僅錄製畫面聲音"); }
+        const tracks=[...disp.getVideoTracks(),...disp.getAudioTracks()];
+        if(mic){micTracks=mic.getAudioTracks();tracks.push(...micTracks);}
+        stream=new MediaStream(tracks);
+        video.classList.remove("mirror");
+        flipBtn.style.display="none";
+        // if user stops sharing via browser UI
+        disp.getVideoTracks()[0].addEventListener("ended",()=>finish());
+      }
+    }catch(err){
+      toast(err.name==="NotAllowedError"?"權限被拒絕，請重試並允許":"無法開啟裝置："+err.message);
+      return;
+    }
+
+    video.srcObject=stream;
+    try{await video.play();}catch(e){}
+
+    setup.style.display="none";
+    stage.classList.add("on");
+
+    startMeter();
+    startRecorder();
+    startRecognition();
+    startTimer();
+  }
+
+  // ---------- timer ----------
+  function startTimer(){
+    t0=performance.now();elapsedMs=0;
+    timerId=setInterval(()=>{
+      elapsedMs=performance.now()-t0;
+      recTime.textContent=fmtClock(elapsedMs);
+    },250);
+  }
+  function now(){return performance.now()-t0;}
+
+  // ---------- audio meter ----------
+  function startMeter(){
+    if(!micTracks.length)return;
+    try{
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      const src=audioCtx.createMediaStreamSource(new MediaStream(micTracks));
+      analyser=audioCtx.createAnalyser();analyser.fftSize=256;
+      src.connect(analyser);
+      const data=new Uint8Array(analyser.frequencyBinCount);
+      const tick=()=>{
+        analyser.getByteFrequencyData(data);
+        let sum=0;for(let i=0;i<data.length;i++)sum+=data[i];
+        const lvl=Math.min(1,(sum/data.length)/70);
+        meterEls.forEach((el,i)=>{
+          const on=lvl>(i+1)/6;
+          el.style.height=(on?6+i*2.4:4)+"px";
+          el.style.background=on?"var(--accent)":"#4a5560";
+        });
+        meterId=requestAnimationFrame(tick);
+      };
+      tick();
+    }catch(e){}
+  }
+
+  // ---------- media recorder ----------
+  function startRecorder(){
+    const types=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm","video/mp4"];
+    let mime="";
+    for(const t of types){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(t)){mime=t;break;}}
+    try{
+      recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      chunks=[];
+      recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+      recorder.onstop=()=>{
+        recordedBlob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+      };
+      recorder.start(1000);
+    }catch(e){ recorder=null; }
+  }
+
+  // ---------- speech recognition ----------
+  function startRecognition(){
+    if(!SR){toast("此瀏覽器不支援語音辨識，仍會錄影");return;}
+    wantRecog=true;
+    recognition=new SR();
+    recognition.lang=lang;
+    recognition.continuous=true;
+    recognition.interimResults=true;
+    recognition.maxAlternatives=1;
+
+    recognition.onstart=()=>{recogAlive=true;};
+    recognition.onerror=ev=>{
+      if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){
+        toast("字幕辨識未獲授權");wantRecog=false;
+      }
+    };
+    recognition.onend=()=>{
+      recogAlive=false;
+      if(wantRecog){ try{recognition.start();}catch(e){} }
+    };
+    recognition.onresult=ev=>{
+      let interim="";
+      for(let i=ev.resultIndex;i<ev.results.length;i++){
+        const r=ev.results[i];
+        const txt=r[0].transcript.trim();
+        if(utterStart===null && txt) utterStart=now();
+        if(r.isFinal){
+          if(txt){
+            const start=utterStart!==null?utterStart:now();
+            const end=now();
+            cues.push({start,end:Math.max(end,start+400),text:txt});
+            cueCount.textContent=cues.length;
+          }
+          utterStart=null;
+        }else{
+          interim+=txt+" ";
+        }
+      }
+      renderLive(interim.trim());
+    };
+    try{recognition.start();}catch(e){}
+  }
+
+  function renderLive(interim){
+    const lastFinal=cues.length?cues[cues.length-1].text:"";
+    if(interim){
+      captionBox.innerHTML='<span class="interim">'+escapeHtml(interim)+'</span>';
+    }else{
+      captionBox.textContent=lastFinal;
+    }
+  }
+  function escapeHtml(s){return s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+
+  // ---------- flip camera ----------
+  flipBtn.addEventListener("click",async ()=>{
+    if(mode!=="camera")return;
+    facing=facing==="user"?"environment":"user";
+    stream.getVideoTracks().forEach(t=>t.stop());
+    try{
+      const ns=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing},audio:false});
+      const newTrack=ns.getVideoTracks()[0];
+      // swap video track in preview + recorder stream
+      const oldV=stream.getVideoTracks()[0];
+      stream.removeTrack(oldV);stream.addTrack(newTrack);
+      video.srcObject=stream;video.classList.toggle("mirror",facing==="user");
+    }catch(e){toast("無法切換鏡頭");}
+  });
+
+  // ---------- stop / finish ----------
+  stopBtn.addEventListener("click",finish);
+  let finished=false;
+  function finish(){
+    if(finished)return;finished=true;
+    wantRecog=false;
+    try{recognition&&recognition.stop();}catch(e){}
+    clearInterval(timerId);
+    cancelAnimationFrame(meterId);
+    try{recorder&&recorder.state!=="inactive"&&recorder.stop();}catch(e){}
+    if(audioCtx)try{audioCtx.close();}catch(e){}
+    setTimeout(()=>{
+      stream&&stream.getTracks().forEach(t=>t.stop());
+      showReview();
+    },350);
+  }
+
+  // ---------- review ----------
+  function showReview(){
+    stage.classList.remove("on");
+    review.classList.add("on");
+    revDuration.textContent=fmtClock(elapsedMs);
+    revCueNum.textContent=cues.length+" 條字幕";
+    if(!cues.length){
+      cueList.innerHTML='<div class="cue-empty">這段沒有辨識到語音字幕。<br>可能是麥克風沒收到聲音，或瀏覽器不支援語音辨識。<br>錄影檔仍可下載。</div>';
+    }else{
+      cueList.innerHTML="";
+      cues.forEach((c,i)=>{
+        const row=document.createElement("div");row.className="cue";
+        row.innerHTML='<div class="cue-tc">'+fmtStamp(c.start,",").slice(0,8)+
+          '<br><span class="arrow">↳</span> '+fmtStamp(c.end,",").slice(0,8)+'</div>'+
+          '<div class="cue-body" contenteditable spellcheck="false"></div>';
+        row.querySelector(".cue-body").textContent=c.text;
+        row.querySelector(".cue-body").addEventListener("input",e=>{cues[i].text=e.target.textContent;});
+        cueList.appendChild(row);
+      });
+    }
+    if(recordedBlob){vidSize.textContent="."+(recordedBlob.type.includes("mp4")?"mp4":"webm")+" · "+(recordedBlob.size/1048576).toFixed(1)+" MB";}
+    else{vidSize.textContent="無錄影檔";}
+  }
+
+  // ---------- exports ----------
+  function download(name,blob){
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=name;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }
+  function buildSRT(){
+    return cues.map((c,i)=>(i+1)+"\n"+fmtStamp(c.start,",")+" --> "+fmtStamp(c.end,",")+"\n"+c.text+"\n").join("\n");
+  }
+  function buildVTT(){
+    return "WEBVTT\n\n"+cues.map((c,i)=>(i+1)+"\n"+fmtStamp(c.start,".")+" --> "+fmtStamp(c.end,".")+"\n"+c.text+"\n").join("\n");
+  }
+  function stamp(){return new Date().toISOString().slice(0,19).replace(/[:T]/g,"-");}
+
+  document.querySelector(".exports").addEventListener("click",e=>{
+    const b=e.target.closest(".exp-btn");if(!b)return;
+    const exp=b.dataset.exp;
+    if(exp==="restart"){location.reload();return;}
+    if((exp==="srt"||exp==="vtt"||exp==="txt")&&!cues.length){toast("沒有字幕可匯出");return;}
+    if(exp==="srt")download("captions-"+stamp()+".srt",new Blob([buildSRT()],{type:"text/plain;charset=utf-8"}));
+    if(exp==="vtt")download("captions-"+stamp()+".vtt",new Blob([buildVTT()],{type:"text/vtt;charset=utf-8"}));
+    if(exp==="txt")download("transcript-"+stamp()+".txt",new Blob([cues.map(c=>c.text).join("\n")],{type:"text/plain;charset=utf-8"}));
+    if(exp==="video"){
+      if(!recordedBlob){toast("沒有錄影檔");return;}
+      download("recording-"+stamp()+"."+(recordedBlob.type.includes("mp4")?"mp4":"webm"),recordedBlob);
+    }
+    if(exp!=="video")toast("已開始下載");
+  });
+
+})();
+</script>
+</body>
+</html>
